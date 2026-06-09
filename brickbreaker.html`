@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brick Breaker</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #1a1a1a;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        canvas {
+            background: #000;
+            border: 4px solid #444;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            cursor: none; /* Hide cursor over game area */
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            display: flex;
+            justify-content: space-between;
+            width: 480px;
+            font-size: 20px;
+            font-weight: bold;
+            pointer-events: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        h1 { font-size: 48px; margin-bottom: 10px; color: #00ffcc; }
+        button {
+            padding: 10px 25px;
+            font-size: 18px;
+            cursor: pointer;
+            background: #00ffcc;
+            border: none;
+            color: #000;
+            border-radius: 5px;
+            font-weight: bold;
+            transition: transform 0.1s;
+        }
+        button:hover { transform: scale(1.1); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <div id="score">Score: 0</div>
+        <div id="lives">Lives: 3</div>
+    </div>
+
+    <canvas id="gameCanvas" width="480" height="320"></canvas>
+
+    <div id="overlay" class="overlay">
+        <h1 id="msg">GAME OVER</h1>
+        <button onclick="resetGame()">Play Again</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score');
+        const livesDisplay = document.getElementById('lives');
+        const overlay = document.getElementById('overlay');
+        const msg = document.getElementById('msg');
+
+        // Game Constants
+        const BALL_RADIUS = 8;
+        const PADDLE_HEIGHT = 10;
+        const PADDLE_WIDTH = 75;
+        const BRICK_ROWS = 3;
+        const BRICK_COLS = 5;
+        const BRICK_WIDTH = 75;
+        const BRICK_HEIGHT = 20;
+        const BRICK_PADDING = 10;
+        const BRICK_OFFSET_TOP = 30;
+        const BRICK_OFFSET_LEFT = 30;
+
+        // Game State
+        let x, y, dx, dy, paddleX, score, lives, gameActive;
+        let bricks = [];
+
+        function init() {
+            x = canvas.width / 2;
+            y = canvas.height - 30;
+            dx = 2;
+            dy = -2;
+            paddleX = (canvas.width - PADDLE_WIDTH) / 2;
+            score = 0;
+            lives = 3;
+            gameActive = true;
+
+            bricks = [];
+            for (let c = 0; c < BRICK_COLS; c++) {
+                bricks[c] = [];
+                for (let r = 0; r < BRICK_ROWS; r++) {
+                    bricks[c][r] = { x: 0, y: 0, status: 1 };
+                }
+            }
+            updateUI();
+        }
+
+        function updateUI() {
+            scoreDisplay.innerText = `Score: ${score}`;
+            livesDisplay.innerText = `Lives: ${lives}`;
+        }
+
+        function drawBall() {
+            ctx.beginPath();
+            ctx.arc(x, y, BALL_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = "#00ffcc";
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        function drawPaddle() {
+            ctx.beginPath();
+            ctx.rect(paddleX, canvas.height - PADDLE_HEIGHT - 5, PADDLE_WIDTH, PADDLE_HEIGHT);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        function drawBricks() {
+            for (let c = 0; c < BRICK_COLS; c++) {
+                for (let r = 0; r < BRICK_ROWS; r++) {
+                    if (bricks[c][r].status === 1) {
+                        let brickX = (c * (BRICK_WIDTH + BRICK_PADDING)) + BRICK_OFFSET_LEFT;
+                        let brickY = (r * (BRICK_HEIGHT + BRICK_PADDING)) + BRICK_OFFSET_TOP;
+                        bricks[c][r].x = brickX;
+                        bricks[c][r].y = brickY;
+                        ctx.beginPath();
+                        ctx.rect(brickX, brickY, BRICK_WIDTH, BRICK_HEIGHT);
+                        ctx.fillStyle = `hsl(${c * 40}, 70%, 60%)`;
+                        ctx.fill();
+                        ctx.closePath();
+                    }
+                }
+            }
+        }
+
+        function collisionDetection() {
+            for (let c = 0; c < BRICK_COLS; c++) {
+                for (let r = 0; r < BRICK_ROWS; r++) {
+                    let b = bricks[c][r];
+                    if (b.status === 1) {
+                        if (x > b.x && x < b.x + BRICK_WIDTH && y > b.y && y < b.y + BRICK_HEIGHT) {
+                            dy = -dy;
+                            b.status = 0;
+                            score += 10;
+                            updateUI();
+                            if (score === BRICK_ROWS * BRICK_COLS * 10) {
+                                endGame(true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function movePaddle(e) {
+            const rect = canvas.getBoundingClientRect();
+            const relativeX = e.clientX - rect.left;
+            if (relativeX > 0 && relativeX < canvas.width) {
+                paddleX = relativeX - PADDLE_WIDTH / 2;
+            }
+            // Keep paddle in bounds
+            if (paddleX < 0) paddleX = 0;
+            if (paddleX + PADDLE_WIDTH > canvas.width) paddleX = canvas.width - PADDLE_WIDTH;
+        }
+
+        function endGame(win) {
+            gameActive = false;
+            msg.innerText = win ? "YOU WIN!" : "GAME OVER";
+            msg.style.color = win ? "#00ffcc" : "#ff4444";
+            overlay.style.display = "flex";
+        }
+
+        function resetGame() {
+            overlay.style.display = "none";
+            init();
+            requestAnimationFrame(draw);
+        }
+
+        function draw() {
+            if (!gameActive) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBricks();
+            drawBall();
+            drawPaddle();
+            collisionDetection();
+
+            // Wall collisions
+            if (x + dx > canvas.width - BALL_RADIUS || x + dx < BALL_RADIUS) {
+                dx = -dx;
+            }
+            if (y + dy < BALL_RADIUS) {
+                dy = -dy;
+            } else if (y + dy > canvas.height - BALL_RADIUS - 5) {
+                if (x > paddleX && x < paddleX + PADDLE_WIDTH) {
+                    // Bounce off paddle with some angle variation based on hit position
+                    let hitPos = (x - (paddleX + PADDLE_WIDTH / 2)) / (PADDLE_WIDTH / 2);
+                    dx = hitPos * 3;
+                    dy = -dy;
+                } else if (y + dy > canvas.height) {
+                    lives--;
+                    updateUI();
+                    if (!lives) {
+                        endGame(false);
+                    } else {
+                        x = canvas.width / 2;
+                        y = canvas.height - 30;
+                        dx = 2;
+                        dy = -2;
+                        paddleX = (canvas.width - PADDLE_WIDTH) / 2;
+                    }
+                }
+            }
+
+            x += dx;
+            y += dy;
+
+            requestAnimationFrame(draw);
+        }
+
+        window.addEventListener('mousemove', movePaddle);
+        init();
+        draw();
+    </script>
+</body>
+</html>
